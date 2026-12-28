@@ -39,11 +39,79 @@ abstaining below 0.90 confidence answers 43.8% of cases at 0.976
 accuracy and refers the rest. Contrast slices: low 0.854, high 0.813.
 These numbers validate the pipeline on synthetic blobs only.
 
+## Demo: image in -> prediction + confidence, or abstain
+
+Train a checkpoint on synthetic data (patient-disjoint split,
+temperature fitted on validation), then run one image through it.
+The default checkpoint is a numpy logistic model on downsampled
+pixels — trains in under a second, no torch needed:
+
+```bash
+pip install -r requirements.txt        # numpy + pillow
+
+# 1. Train + save checkpoint; also writes a held-out synthetic demo image
+python -m scripts.train_checkpoint \
+    --out checkpoints/synthetic_logistic.npz \
+    --demo-image-out examples/demo_synthetic_abnormal.png
+
+# 2. Predict one image (any png/jpg, any size). Stdout is pure JSON.
+python -m scripts.predict examples/demo_synthetic_abnormal.png \
+    --checkpoint checkpoints/synthetic_logistic.npz \
+    --threshold 0.90 \
+    --json-out prediction.json \
+    --annotated-out annotated.png
+```
+
+```json
+{
+  "image": "examples/demo_synthetic_abnormal.png",
+  "prediction": "abnormal",
+  "predicted_label": "abnormal",
+  "abstain": false,
+  "confidence": 0.94097,
+  "probabilities": {"normal": 0.05903, "abnormal": 0.94097},
+  "threshold": 0.9,
+  "model_type": "numpy_logistic",
+  "trained_on": "synthetic generator (src/data.py), 80 synthetic patients, seed=3",
+  "disclaimer": "Synthetic-data demo only: ... Not diagnostic; ..."
+}
+```
+
+Below `--threshold` confidence, `"prediction"` becomes `"abstain"`
+(the argmax is still reported as `predicted_label`) — try
+`--threshold 0.999` on the demo image to see it refer to a human.
+`--annotated-out` writes a copy of the image with a prediction banner
+(abstentions get an amber "refer to human" banner).
+
+One-shot variant — train on synthetic data in memory, then predict,
+optionally saving the checkpoint for reuse:
+
+```bash
+python -m scripts.predict path/to/image.png --train-synthetic \
+    --save-checkpoint checkpoints/synthetic_logistic.npz --threshold 0.90
+```
+
+Torch CNN checkpoint instead (same predict command, `.pt` file):
+
+```bash
+pip install -r requirements-train.txt  # torch (CPU is fine)
+python -m scripts.train_checkpoint --model torch --epochs 12 \
+    --out checkpoints/synthetic_cnn.pt
+python -m scripts.predict examples/demo_synthetic_abnormal.png \
+    --checkpoint checkpoints/synthetic_cnn.pt --threshold 0.90
+```
+
+**Honesty:** every checkpoint above is trained on the synthetic
+generator (synthetic "abnormal" = a bright blob). Feeding it a real
+X-ray produces a number, but that number means nothing — this is a
+pipeline demonstrator, not a diagnostic tool. The disclaimer is
+embedded in the checkpoint, the JSON output, and the annotated image.
+
 ## Run it
 
 ```bash
 pip install -r requirements.txt        # numpy + pillow: data, calibration, tests
-python -m pytest -q                    # 12 tests; CNN test skips without torch
+python -m pytest -q                    # 24 tests; torch tests skip without torch
 python -m scripts.ablations            # split/calibration/abstention ablations
 python -m scripts.leakage_demo
 
@@ -66,6 +134,11 @@ No patient data is bundled with this repo.
   slice metrics, all from scratch on numpy
 - `src/train.py` — train → calibrate on validation → evaluate test once
 - `src/config.py` — validated run configuration
+- `scripts/predict.py` — image in -> JSON prediction/confidence/abstain,
+  optional annotated image; loads `.npz` (numpy) or `.pt` (torch)
+  checkpoints, or `--train-synthetic` for a one-shot demo
+- `scripts/train_checkpoint.py` — train + save a synthetic checkpoint
+  (numpy logistic by default, `--model torch` for the CNN)
 - `scripts/leakage_demo.py`, `scripts/ablations.py`, `scripts/run_synthetic.py`
 - `docs/architecture.md`, `docs/failure-modes.md`, `docs/model-card.md`, `examples/`
 
