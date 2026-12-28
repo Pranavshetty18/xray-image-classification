@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xray-image-classification"
+version = "0.2.0"
+description = "Leakage-proof, calibrated, abstaining CNN classifier (synthetic pipeline demonstrator)"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pillow"]
+
+[project.optional-dependencies]
+train = ["torch", "torchvision"]
+test = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

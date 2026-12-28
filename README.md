@@ -43,7 +43,8 @@ These numbers validate the pipeline on synthetic blobs only.
 
 ```bash
 pip install -r requirements.txt        # numpy + pillow: data, calibration, tests
-python -m pytest -q                    # CNN test skips without torch
+python -m pytest -q                    # 12 tests; CNN test skips without torch
+python -m scripts.ablations            # split/calibration/abstention ablations
 python -m scripts.leakage_demo
 
 pip install -r requirements-train.txt  # torch (CPU is fine)
@@ -64,7 +65,9 @@ No patient data is bundled with this repo.
 - `src/calibration.py` — ECE, temperature scaling, abstention curve,
   slice metrics, all from scratch on numpy
 - `src/train.py` — train → calibrate on validation → evaluate test once
-- `scripts/leakage_demo.py`, `scripts/run_synthetic.py`
+- `src/config.py` — validated run configuration
+- `scripts/leakage_demo.py`, `scripts/ablations.py`, `scripts/run_synthetic.py`
+- `docs/architecture.md`, `docs/failure-modes.md`, `docs/model-card.md`, `examples/`
 
 ## Design choices, briefly
 
@@ -87,3 +90,13 @@ No patient data is bundled with this repo.
   audit. Real deployment needs site/scanner/age/sex subgroup evaluation
   on governed data.
 - No DICOM handling, no multi-label findings, no localisation.
+
+## Ablations (synthetic, numpy logistic model, `python -m scripts.ablations`)
+
+| Piece | Result |
+|---|---|
+| Leaky image split | 0.917 accuracy (memorisation) |
+| Patient split | 0.854 accuracy (honest) |
+| Temperature T=1.75 (fit on val) | test ECE 0.058 -> 0.114 — calibration *worsened* here; CNN run improved 0.058 -> 0.032. Both printed, neither hidden |
+| Abstention floor 0.90 | coverage 0.427, accuracy on answered 1.000, 55/96 referred |
+| dHash audit train vs test | 1 cross-patient near-duplicate hit on synthetic data |
